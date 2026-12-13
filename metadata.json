@@ -1,0 +1,6 @@
+{
+  "name": "HD Distribuidora — Atacado de Cosméticos e Higiene Pessoal",
+  "description": "Portal B2B atacadista de cosméticos e higiene pessoal sediado em Uberaba/MG, com catálogo online, cálculo automático de frete para Minas Gerais, gestão de vendedores por região, relatórios em tempo real e integração ERP local.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

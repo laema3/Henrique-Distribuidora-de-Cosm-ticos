@@ -1,0 +1,439 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Minimal Global Primitives (3 top-level functions)
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'camillasites@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Users (PII isolated to owner & admin)
+    match /users/{userId} {
+      function isValidUserProfile(d) {
+        return d.keys().hasAll([
+            'uid', 'email', 'displayName', 'companyName', 'cnpj',
+            'phone', 'cep', 'city', 'region', 'role', 'createdAt', 'updatedAt'
+          ])
+          && d.keys().hasOnly([
+            'uid', 'email', 'displayName', 'companyName', 'cnpj',
+            'phone', 'cep', 'city', 'region', 'role', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(d.uid)
+          && d.email is string && d.email.size() >= 3 && d.email.size() <= 160
+          && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 120
+          && d.companyName is string && d.companyName.size() >= 1 && d.companyName.size() <= 160
+          && d.cnpj is string && d.cnpj.size() >= 11 && d.cnpj.size() <= 24
+          && d.phone is string && d.phone.size() >= 8 && d.phone.size() <= 32
+          && d.cep is string && d.cep.size() >= 8 && d.cep.size() <= 12
+          && d.city is string && d.city.size() >= 2 && d.city.size() <= 80
+          && d.region is string && d.region.size() >= 2 && d.region.size() <= 80
+          && d.role in ['reseller', 'admin']
+          && d.createdAt is timestamp
+          && d.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(userId) && ((isVerified() && request.auth.uid == userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(request.resource.data)
+        && request.resource.data.uid == userId
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (isAdmin() || (request.auth.uid == userId && request.resource.data.role == 'reseller'));
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(request.resource.data)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'displayName', 'companyName', 'cnpj', 'phone', 'cep', 'city', 'region', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admins RBAC directory
+    match /admins/{adminId} {
+      function isValidAdminMember(d) {
+        return d.keys().hasAll(['email', 'grantedAt'])
+          && d.keys().hasOnly(['email', 'grantedAt'])
+          && d.email is string && d.email.size() >= 3 && d.email.size() <= 160
+          && d.grantedAt is timestamp;
+      }
+
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId)
+        && isAdmin()
+        && isValidAdminMember(request.resource.data)
+        && request.resource.data.grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // Public Wholesale Catalog (non-PII)
+    match /products/{productId} {
+      function isValidProduct(d) {
+        return d.keys().hasAll([
+            'sku', 'name', 'brand', 'category', 'description',
+            'unitsPerBox', 'unitWholesalePrice', 'suggestedRetailPrice',
+            'boxWeightKg', 'stockBoxes', 'imageUrl', 'active', 'featured', 'updatedAt'
+          ])
+          && d.keys().hasOnly([
+            'sku', 'name', 'brand', 'category', 'description',
+            'unitsPerBox', 'unitWholesalePrice', 'suggestedRetailPrice',
+            'boxWeightKg', 'stockBoxes', 'imageUrl', 'active', 'featured', 'updatedAt'
+          ])
+          && isValidId(d.sku) && d.sku.size() <= 40
+          && d.name is string && d.name.size() >= 2 && d.name.size() <= 160
+          && d.brand is string && d.brand.size() >= 2 && d.brand.size() <= 80
+          && d.category in [
+            'Cuidados Infantis & Lenços', 'Higiene Pessoal & Banho', 'Cuidados Capilares',
+            'Perfumaria & Desodorantes', 'Skincare & Facial', 'Cuidados Bucais & Toucador'
+          ]
+          && d.description is string && d.description.size() >= 4 && d.description.size() <= 600
+          && d.unitsPerBox is number && d.unitsPerBox >= 1 && d.unitsPerBox <= 500
+          && d.unitWholesalePrice is number && d.unitWholesalePrice > 0 && d.unitWholesalePrice <= 100000
+          && d.suggestedRetailPrice is number && d.suggestedRetailPrice > 0 && d.suggestedRetailPrice <= 200000
+          && d.boxWeightKg is number && d.boxWeightKg > 0 && d.boxWeightKg <= 200
+          && d.stockBoxes is number && d.stockBoxes >= 0 && d.stockBoxes <= 100000
+          && d.imageUrl is string && d.imageUrl.size() >= 1 && d.imageUrl.size() <= 260000
+          && (
+            (d.imageUrl.size() <= 300 && (d.imageUrl[0:1] == '/' || (d.imageUrl.size() >= 8 && d.imageUrl[0:8] == 'https://'))) ||
+            (d.imageUrl.size() >= 24 && d.imageUrl[0:23] == 'data:image/jpeg;base64,') ||
+            (d.imageUrl.size() >= 23 && d.imageUrl[0:22] == 'data:image/png;base64,') ||
+            (d.imageUrl.size() >= 24 && d.imageUrl[0:23] == 'data:image/webp;base64,')
+          )
+          && d.active is bool
+          && d.featured is bool
+          && d.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(productId) && (resource.data.active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+      allow create: if isValidId(productId)
+        && isAdmin()
+        && isValidProduct(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isAdmin()
+        && isValidProduct(request.resource.data)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'sku', 'name', 'brand', 'category', 'description',
+          'unitsPerBox', 'unitWholesalePrice', 'suggestedRetailPrice',
+          'boxWeightKg', 'stockBoxes', 'imageUrl', 'active', 'featured', 'updatedAt'
+        ]);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // Sales Representatives & MG Territories (non-PII main doc)
+    match /sellers/{sellerId} {
+      function isValidSeller(d) {
+        return d.keys().hasAll([
+            'repCode', 'name', 'region', 'cities', 'corporateDesk',
+            'monthlyGoal', 'currentSales', 'commissionRate', 'activeClients',
+            'status', 'createdAt', 'updatedAt'
+          ])
+          && d.keys().hasOnly([
+            'repCode', 'name', 'region', 'cities', 'corporateDesk',
+            'monthlyGoal', 'currentSales', 'commissionRate', 'activeClients',
+            'status', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(d.repCode) && d.repCode.size() <= 32
+          && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
+          && d.region is string && d.region.size() >= 2 && d.region.size() <= 80
+          && d.cities is string && d.cities.size() >= 2 && d.cities.size() <= 240
+          && d.corporateDesk is string && d.corporateDesk.size() >= 2 && d.corporateDesk.size() <= 120
+          && d.monthlyGoal is number && d.monthlyGoal >= 0 && d.monthlyGoal <= 50000000
+          && d.currentSales is number && d.currentSales >= 0 && d.currentSales <= 50000000
+          && d.commissionRate is number && d.commissionRate >= 0 && d.commissionRate <= 30
+          && d.activeClients is number && d.activeClients >= 0 && d.activeClients <= 10000
+          && d.status in ['ativo', 'ferias', 'inativo']
+          && d.createdAt is timestamp
+          && d.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(sellerId) && (isAdmin() || (isVerified() && resource.data.status == 'ativo'));
+      allow list: if isAdmin() || (isVerified() && resource.data.status == 'ativo');
+      allow create: if isValidId(sellerId)
+        && isAdmin()
+        && isValidSeller(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(sellerId)
+        && isAdmin()
+        && isValidSeller(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'repCode', 'name', 'region', 'cities', 'corporateDesk',
+          'monthlyGoal', 'currentSales', 'commissionRate', 'activeClients', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(sellerId) && isAdmin();
+
+      // Split Collection: Private Contact PII (Admin Only, Atomic Existence Guarantee)
+      match /private/{docId} {
+        function isValidSellerContact(d) {
+          return d.keys().hasAll(['email', 'phone', 'updatedAt'])
+            && d.keys().hasOnly(['email', 'phone', 'updatedAt'])
+            && d.email is string && d.email.size() >= 3 && d.email.size() <= 160
+            && d.phone is string && d.phone.size() >= 8 && d.phone.size() <= 32
+            && d.updatedAt is timestamp;
+        }
+
+        allow get: if isValidId(sellerId) && docId == 'contact' && isAdmin();
+        allow create: if isValidId(sellerId)
+          && docId == 'contact'
+          && isAdmin()
+          && isValidSellerContact(request.resource.data)
+          && existsAfter(/databases/$(database)/documents/sellers/$(sellerId))
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isValidId(sellerId)
+          && docId == 'contact'
+          && isAdmin()
+          && isValidSellerContact(request.resource.data)
+          && existsAfter(/databases/$(database)/documents/sellers/$(sellerId))
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']);
+        allow delete: if isValidId(sellerId) && docId == 'contact' && isAdmin();
+      }
+    }
+
+    // Wholesale Orders (Owner & Admin scoped, Action-based updates, Terminal state locking)
+    match /orders/{orderId} {
+      function isValidOrder(d) {
+        return d.keys().hasAll([
+            'orderNumber', 'resellerUid', 'resellerName', 'resellerCnpj',
+            'region', 'city', 'cep', 'sellerId', 'sellerName', 'items',
+            'totalBoxes', 'subtotal', 'freightCost', 'discount', 'totalAmount',
+            'paymentMethod', 'shippingCarrier', 'estimatedDays', 'status',
+            'erpSynced', 'erpOrderRef', 'createdAt', 'updatedAt'
+          ])
+          && d.keys().hasOnly([
+            'orderNumber', 'resellerUid', 'resellerName', 'resellerCnpj',
+            'region', 'city', 'cep', 'sellerId', 'sellerName', 'items',
+            'totalBoxes', 'subtotal', 'freightCost', 'discount', 'totalAmount',
+            'paymentMethod', 'shippingCarrier', 'estimatedDays', 'status',
+            'erpSynced', 'erpOrderRef', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(d.orderNumber) && d.orderNumber.size() <= 40
+          && isValidId(d.resellerUid)
+          && d.resellerName is string && d.resellerName.size() >= 2 && d.resellerName.size() <= 160
+          && d.resellerCnpj is string && d.resellerCnpj.size() >= 11 && d.resellerCnpj.size() <= 24
+          && d.region is string && d.region.size() >= 2 && d.region.size() <= 80
+          && d.city is string && d.city.size() >= 2 && d.city.size() <= 80
+          && d.cep is string && d.cep.size() >= 8 && d.cep.size() <= 12
+          && isValidId(d.sellerId)
+          && d.sellerName is string && d.sellerName.size() >= 2 && d.sellerName.size() <= 120
+          && d.items is list && d.items.size() >= 1 && d.items.size() <= 50
+          && d.items[0] is map
+          && d.totalBoxes is number && d.totalBoxes >= 1 && d.totalBoxes <= 10000
+          && d.subtotal is number && d.subtotal > 0 && d.subtotal <= 5000000
+          && d.freightCost is number && d.freightCost >= 0 && d.freightCost <= 100000
+          && d.discount is number && d.discount >= 0 && d.discount <= 500000
+          && d.totalAmount is number && d.totalAmount > 0 && d.totalAmount <= 5000000
+          && d.paymentMethod in ['PIX (-5%)', 'Boleto 28/56 dias', 'Cartão Corporativo 3x']
+          && d.shippingCarrier is string && d.shippingCarrier.size() >= 2 && d.shippingCarrier.size() <= 100
+          && d.estimatedDays is number && d.estimatedDays >= 1 && d.estimatedDays <= 30
+          && d.status in ['aguardando_aprovacao', 'faturado', 'em_transporte', 'entregue', 'cancelado']
+          && d.erpSynced is bool
+          && d.erpOrderRef is string && d.erpOrderRef.size() <= 64
+          && d.createdAt is timestamp
+          && d.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(orderId) && isVerified() && (isAdmin() || resource.data.resellerUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || resource.data.resellerUid == request.auth.uid);
+      allow create: if isValidId(orderId)
+        && isVerified()
+        && isValidOrder(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.resource.data.resellerUid == request.auth.uid
+            && request.resource.data.status == 'aguardando_aprovacao'
+            && request.resource.data.erpSynced == false
+          )
+        );
+      allow update: if isValidId(orderId)
+        && isVerified()
+        && isValidOrder(request.resource.data)
+        && request.resource.data.resellerUid == resource.data.resellerUid
+        && request.resource.data.orderNumber == resource.data.orderNumber
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'erpSynced', 'erpOrderRef', 'sellerId', 'sellerName', 'shippingCarrier', 'estimatedDays', 'updatedAt'
+            ])
+          ) ||
+          (
+            resource.data.resellerUid == request.auth.uid
+            && resource.data.status == 'aguardando_aprovacao'
+            && request.resource.data.status == 'cancelado'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Local ERP Integration Configuration (Admin Only)
+    match /erp_configs/{configId} {
+      function isValidErpConfig(d) {
+        return d.keys().hasAll([
+            'provider', 'endpointUrl', 'localPort', 'authMode',
+            'integrationKeyRef', 'syncInterval', 'syncStock', 'syncOrders',
+            'syncPricing', 'syncNfe', 'syncClients', 'active', 'updatedAt'
+          ])
+          && d.keys().hasOnly([
+            'provider', 'endpointUrl', 'localPort', 'authMode',
+            'integrationKeyRef', 'syncInterval', 'syncStock', 'syncOrders',
+            'syncPricing', 'syncNfe', 'syncClients', 'active', 'lastSyncAt', 'updatedAt'
+          ])
+          && d.provider in ['TOTVS WinThor', 'Sankhya', 'Bling', 'Tiny ERP', 'Omie', 'API REST Local']
+          && d.endpointUrl is string && d.endpointUrl.size() >= 4 && d.endpointUrl.size() <= 240
+          && d.localPort is string && d.localPort.size() >= 1 && d.localPort.size() <= 10
+          && d.authMode in ['bearer', 'apikey', 'basic']
+          && d.integrationKeyRef is string && d.integrationKeyRef.size() >= 1 && d.integrationKeyRef.size() <= 120
+          && d.syncInterval in ['realtime', '15min', '60min', 'manual']
+          && d.syncStock is bool
+          && d.syncOrders is bool
+          && d.syncPricing is bool
+          && d.syncNfe is bool
+          && d.syncClients is bool
+          && d.active is bool
+          && (!('lastSyncAt' in d) || d.lastSyncAt is timestamp)
+          && d.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(configId) && isAdmin();
+      allow create: if isValidId(configId)
+        && isAdmin()
+        && isValidErpConfig(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && isAdmin()
+        && isValidErpConfig(request.resource.data)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'provider', 'endpointUrl', 'localPort', 'authMode',
+          'integrationKeyRef', 'syncInterval', 'syncStock', 'syncOrders',
+          'syncPricing', 'syncNfe', 'syncClients', 'active', 'lastSyncAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    // Local ERP Sync Logs (Admin Only, Append-Only)
+    match /erp_sync_logs/{logId} {
+      function isValidErpSyncLog(d) {
+        return d.keys().hasAll([
+            'provider', 'direction', 'module', 'recordsProcessed',
+            'status', 'summary', 'triggeredByUid', 'createdAt'
+          ])
+          && d.keys().hasOnly([
+            'provider', 'direction', 'module', 'recordsProcessed',
+            'status', 'summary', 'triggeredByUid', 'createdAt'
+          ])
+          && d.provider is string && d.provider.size() >= 2 && d.provider.size() <= 60
+          && d.direction in ['envio', 'retorno', 'bidirecional']
+          && d.module in ['pedidos', 'estoque', 'nfe', 'clientes', 'completo']
+          && d.recordsProcessed is number && d.recordsProcessed >= 0 && d.recordsProcessed <= 100000
+          && d.status in ['sucesso', 'parcial', 'erro']
+          && d.summary is string && d.summary.size() >= 2 && d.summary.size() <= 280
+          && isValidId(d.triggeredByUid)
+          && d.createdAt is timestamp;
+      }
+
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidErpSyncLog(request.resource.data)
+        && request.resource.data.triggeredByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // Admin Sentinel Metadata (Seed Guard)
+    match /meta/{docId} {
+      function isValidSeedMeta(d) {
+        return d.keys().hasAll(['seeded', 'seededBy', 'seededAt'])
+          && d.keys().hasOnly(['seeded', 'seededBy', 'seededAt'])
+          && d.seeded is bool
+          && isValidId(d.seededBy)
+          && d.seededAt is timestamp;
+      }
+
+      allow get: if isValidId(docId) && isAdmin();
+      allow create: if isValidId(docId)
+        && isAdmin()
+        && isValidSeedMeta(request.resource.data)
+        && request.resource.data.seededBy == request.auth.uid
+        && request.resource.data.seededAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // Public Storefront Visual Settings (Hero Banner Photo & Catalog Customization Flag)
+    match /site_settings/{settingId} {
+      function isValidSiteSettings(d) {
+        return d.keys().hasAll(['heroImageUrl', 'updatedAt'])
+          && d.keys().hasOnly(['heroImageUrl', 'catalogCustomized', 'updatedAt'])
+          && d.heroImageUrl is string && d.heroImageUrl.size() >= 1 && d.heroImageUrl.size() <= 360000
+          && (
+            (d.heroImageUrl.size() <= 300 && (d.heroImageUrl[0:1] == '/' || (d.heroImageUrl.size() >= 8 && d.heroImageUrl[0:8] == 'https://'))) ||
+            (d.heroImageUrl.size() >= 24 && d.heroImageUrl[0:23] == 'data:image/jpeg;base64,') ||
+            (d.heroImageUrl.size() >= 23 && d.heroImageUrl[0:22] == 'data:image/png;base64,') ||
+            (d.heroImageUrl.size() >= 24 && d.heroImageUrl[0:23] == 'data:image/webp;base64,')
+          )
+          && (!('catalogCustomized' in d) || d.catalogCustomized is bool)
+          && d.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(settingId) && settingId == 'vitrine';
+      allow create: if isValidId(settingId)
+        && settingId == 'vitrine'
+        && isAdmin()
+        && isValidSiteSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && settingId == 'vitrine'
+        && isAdmin()
+        && isValidSiteSettings(request.resource.data)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heroImageUrl', 'catalogCustomized', 'updatedAt']);
+      allow delete: if isValidId(settingId) && settingId == 'vitrine' && isAdmin();
+    }
+  }
+}

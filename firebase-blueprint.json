@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil cadastral de revendedor ou gestor autenticado da HD Distribuidora (PII isolada por proprietário/admin).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "cnpj": { "type": "string", "maxLength": 24 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "cep": { "type": "string", "maxLength": 12 },
+        "city": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "enum": ["reseller", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "companyName", "cnpj", "phone", "cep", "city", "region", "role", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Registro de administrador autorizado no controle RBAC.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Item do catálogo atacadista de cosméticos e higiene pessoal da HD Distribuidora.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "enum": ["Cuidados Infantis & Lenços", "Higiene Pessoal & Banho", "Cuidados Capilares", "Perfumaria & Desodorantes", "Skincare & Facial", "Cuidados Bucais & Toucador"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "unitsPerBox": { "type": "number" },
+        "unitWholesalePrice": { "type": "number" },
+        "suggestedRetailPrice": { "type": "number" },
+        "boxWeightKg": { "type": "number" },
+        "stockBoxes": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 260000 },
+        "active": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sku", "name", "brand", "category", "description", "unitsPerBox", "unitWholesalePrice", "suggestedRetailPrice", "boxWeightKg", "stockBoxes", "imageUrl", "active", "featured", "updatedAt"]
+    },
+    "Seller": {
+      "title": "Seller",
+      "description": "Vendedor representante comercial da HD Distribuidora e região de atuação em Minas Gerais (sem PII pessoal).",
+      "type": "object",
+      "properties": {
+        "repCode": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "region": { "type": "string", "maxLength": 80 },
+        "cities": { "type": "string", "maxLength": 240 },
+        "corporateDesk": { "type": "string", "maxLength": 120 },
+        "monthlyGoal": { "type": "number" },
+        "currentSales": { "type": "number" },
+        "commissionRate": { "type": "number" },
+        "activeClients": { "type": "number" },
+        "status": { "type": "string", "enum": ["ativo", "ferias", "inativo"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["repCode", "name", "region", "cities", "corporateDesk", "monthlyGoal", "currentSales", "commissionRate", "activeClients", "status", "createdAt", "updatedAt"]
+    },
+    "SellerPrivateContact": {
+      "title": "SellerPrivateContact",
+      "description": "Dados de contato privados (PII) do representante comercial, acessíveis apenas por administradores.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "phone", "updatedAt"]
+    },
+    "WholesaleOrder": {
+      "title": "WholesaleOrder",
+      "description": "Pedido em atacado realizado por revendedor para entrega em Minas Gerais.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "resellerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "resellerName": { "type": "string", "maxLength": 160 },
+        "resellerCnpj": { "type": "string", "maxLength": 24 },
+        "region": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "cep": { "type": "string", "maxLength": 12 },
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "totalBoxes": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "freightCost": { "type": "number" },
+        "discount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["PIX (-5%)", "Boleto 28/56 dias", "Cartão Corporativo 3x"] },
+        "shippingCarrier": { "type": "string", "maxLength": 100 },
+        "estimatedDays": { "type": "number" },
+        "status": { "type": "string", "enum": ["aguardando_aprovacao", "faturado", "em_transporte", "entregue", "cancelado"] },
+        "erpSynced": { "type": "boolean" },
+        "erpOrderRef": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "resellerUid", "resellerName", "resellerCnpj", "region", "city", "cep", "sellerId", "sellerName", "items", "totalBoxes", "subtotal", "freightCost", "discount", "totalAmount", "paymentMethod", "shippingCarrier", "estimatedDays", "status", "erpSynced", "erpOrderRef", "createdAt", "updatedAt"]
+    },
+    "ErpConfig": {
+      "title": "ErpConfig",
+      "description": "Configuração de integração com o ERP local da HD Distribuidora.",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "enum": ["TOTVS WinThor", "Sankhya", "Bling", "Tiny ERP", "Omie", "API REST Local"] },
+        "endpointUrl": { "type": "string", "maxLength": 240 },
+        "localPort": { "type": "string", "maxLength": 10 },
+        "authMode": { "type": "string", "enum": ["bearer", "apikey", "basic"] },
+        "integrationKeyRef": { "type": "string", "maxLength": 120 },
+        "syncInterval": { "type": "string", "enum": ["realtime", "15min", "60min", "manual"] },
+        "syncStock": { "type": "boolean" },
+        "syncOrders": { "type": "boolean" },
+        "syncPricing": { "type": "boolean" },
+        "syncNfe": { "type": "boolean" },
+        "syncClients": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "lastSyncAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["provider", "endpointUrl", "localPort", "authMode", "integrationKeyRef", "syncInterval", "syncStock", "syncOrders", "syncPricing", "syncNfe", "syncClients", "active", "updatedAt"]
+    },
+    "ErpSyncLog": {
+      "title": "ErpSyncLog",
+      "description": "Registro imutável de execução de sincronização com o ERP local.",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "maxLength": 60 },
+        "direction": { "type": "string", "enum": ["envio", "retorno", "bidirecional"] },
+        "module": { "type": "string", "enum": ["pedidos", "estoque", "nfe", "clientes", "completo"] },
+        "recordsProcessed": { "type": "number" },
+        "status": { "type": "string", "enum": ["sucesso", "parcial", "erro"] },
+        "summary": { "type": "string", "maxLength": 280 },
+        "triggeredByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["provider", "direction", "module", "recordsProcessed", "status", "summary", "triggeredByUid", "createdAt"]
+    },
+    "SeedMeta": {
+      "title": "SeedMeta",
+      "description": "Documento sentinela para garantir inicialização única de dados de demonstração.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "seededBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seededAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "seededBy", "seededAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Configurações visuais públicas da vitrine da Henrique Distribuidora (foto principal do topo e estado de customização do catálogo).",
+      "type": "object",
+      "properties": {
+        "heroImageUrl": { "type": "string", "maxLength": 360000 },
+        "catalogCustomized": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["heroImageUrl", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfis de revendedores e gestores (PII isolada para proprietário ou admin)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Lista confiável de administradores para RBAC."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catálogo público de cosméticos e higiene pessoal em atacado."
+    },
+    "/sellers/{sellerId}": {
+      "schema": { "$ref": "#/entities/Seller" },
+      "description": "Vendedores comerciais e mesorregiões de atuação em Minas Gerais."
+    },
+    "/sellers/{sellerId}/private/contact": {
+      "schema": { "$ref": "#/entities/SellerPrivateContact" },
+      "description": "Subcoleção isolada com e-mail e telefone privados do representante (somente admin)."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/WholesaleOrder" },
+      "description": "Pedidos em atacado realizados por revendedores com frete MG e sincronização ERP."
+    },
+    "/erp_configs/{configId}": {
+      "schema": { "$ref": "#/entities/ErpConfig" },
+      "description": "Parâmetros de integração com o ERP local (somente admin)."
+    },
+    "/erp_sync_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ErpSyncLog" },
+      "description": "Histórico imutável de sincronizações com o ERP local (somente admin)."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/SeedMeta" },
+      "description": "Metadados administrativos e sentinela de seed único."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Configurações visuais públicas da vitrine (ex: foto de capa do topo)."
+    }
+  }
+}
