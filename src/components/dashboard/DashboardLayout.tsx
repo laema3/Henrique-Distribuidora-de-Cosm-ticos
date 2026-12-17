@@ -28,7 +28,7 @@ const SIDEBAR_ITEMS: NavItem[] = [
   { id: 'pedidos', label: 'Pedidos em Atacado', icon: ShoppingCart },
   { id: 'vendedores', label: 'Vendedores e Regiões', icon: Users },
   { id: 'erp', label: 'Integração ERP Local', icon: Database },
-  { id: 'produtos', label: 'Catálogo & Estoque', icon: Package },
+  { id: 'produtos', label: 'Catálogo, Fotos & PDF', icon: Package },
   { id: 'conta', label: 'Cadastro Revendedor', icon: UserCheck },
 ];
 
@@ -37,7 +37,7 @@ const TAB_TITLES: Record<DashboardTab, string> = {
   pedidos: 'Gestão de Pedidos em Atacado',
   vendedores: 'Vendedores e Regiões de Minas Gerais',
   erp: 'Painel de Integração ao ERP Local',
-  produtos: 'Catálogo Atacadista e Posição de Estoque',
+  produtos: 'Catálogo Atacadista, Fotos e Catálogo em PDF',
   conta: 'Cadastro Empresarial do Revendedor',
 };
 

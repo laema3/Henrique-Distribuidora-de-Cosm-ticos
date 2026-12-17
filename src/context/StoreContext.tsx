@@ -33,8 +33,17 @@ import {
 } from '../data/catalogSeed';
 import { calculateMgFreight } from '../data/minasGerais';
 import { sanitizeHeroImageUrl, sanitizeProductImageUrl } from '../utils/imageUpload';
+import {
+  base64ToPdfBlobUrl,
+  formatFileSize,
+  prepareCatalogPdfUpload,
+  resolvePdfEmbedUrl,
+  validateExternalPdfUrl,
+  type PdfProgressInfo,
+} from '../utils/pdfCatalog';
 import type {
   CartItem,
+  CatalogPdfMeta,
   ErpConfig,
   ErpSyncLog,
   OrderItem,
@@ -73,6 +82,13 @@ interface StoreContextValue {
 
   // Catalog & Visual Showcase
   heroImageUrl: string;
+  catalogPdf: CatalogPdfMeta | null;
+  pdfModalOpen: boolean;
+  openCatalogPdfModal: () => void;
+  closeCatalogPdfModal: () => void;
+  loadCatalogPdfData: () => Promise<
+    { kind: 'blob'; blobUrl: string } | { kind: 'url'; url: string; embedUrl: string }
+  >;
   products: Product[];
   productsFromDb: boolean;
   cart: CartItem[];
@@ -124,6 +140,13 @@ interface StoreContextValue {
   updateProductPhoto: (product: Product, imageUrl: string) => Promise<void>;
   updateHeroImage: (imageUrl: string) => Promise<void>;
   resetHeroImage: () => Promise<void>;
+  uploadCatalogPdf: (
+    file: File,
+    title: string,
+    onProgress?: (info: PdfProgressInfo) => void
+  ) => Promise<void>;
+  saveCatalogPdfUrl: (url: string, title: string) => Promise<void>;
+  removeCatalogPdf: () => Promise<void>;
   deleteProduct: (productId: string) => Promise<void>;
   saveErpConfig: (config: Omit<ErpConfig, 'updatedAt' | 'lastSyncAt'>) => Promise<void>;
   runErpSync: (
@@ -178,6 +201,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const [heroImageUrl, setHeroImageUrl] = useState<string>(HERO_SHOWROOM_IMAGE);
   const [catalogCustomized, setCatalogCustomized] = useState<boolean>(false);
+  const [catalogPdf, setCatalogPdf] = useState<CatalogPdfMeta | null>(null);
+  const [pdfModalOpen, setPdfModalOpen] = useState<boolean>(false);
+  const [cachedPdfBlob, setCachedPdfBlob] = useState<{ key: string; url: string } | null>(null);
   const [products, setProducts] = useState<Product[]>(DEFAULT_CATALOG_PRODUCTS);
   const [productsFromDb, setProductsFromDb] = useState(false);
 
@@ -259,6 +285,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     loadProducts(false);
+    (async () => {
+      try {
+        const pdfSnap = await getDoc(doc(db, 'catalog_pdf', 'current'));
+        if (pdfSnap.exists()) {
+          const data = pdfSnap.data() as CatalogPdfMeta;
+          setCatalogPdf(data);
+        } else {
+          setCatalogPdf(null);
+        }
+      } catch {
+        // Ignore if catalog PDF is not configured yet
+      }
+    })();
   }, [loadProducts]);
 
   // Auth listener
@@ -884,6 +923,223 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [catalogCustomized, showToast]);
 
+  const openCatalogPdfModal = useCallback(() => {
+    if (!catalogPdf?.enabled) {
+      showToast('Nenhum catálogo em PDF publicado no momento.', 'info');
+      return;
+    }
+    setPdfModalOpen(true);
+  }, [catalogPdf, showToast]);
+
+  const closeCatalogPdfModal = useCallback(() => {
+    setPdfModalOpen(false);
+  }, []);
+
+  const loadCatalogPdfData = useCallback(async (): Promise<
+    { kind: 'blob'; blobUrl: string } | { kind: 'url'; url: string; embedUrl: string }
+  > => {
+    if (!catalogPdf || !catalogPdf.enabled) {
+      throw new Error('Catálogo em PDF não disponível.');
+    }
+
+    if (catalogPdf.mode === 'url') {
+      return {
+        kind: 'url',
+        url: catalogPdf.pdfUrl,
+        embedUrl: resolvePdfEmbedUrl(catalogPdf.pdfUrl),
+      };
+    }
+
+    const cacheKey = `${catalogPdf.fileName}_${catalogPdf.fileSizeBytes}_${catalogPdf.chunkCount}_${toTimestampMs(catalogPdf.updatedAt)}`;
+    if (cachedPdfBlob && cachedPdfBlob.key === cacheKey) {
+      return { kind: 'blob', blobUrl: cachedPdfBlob.url };
+    }
+
+    const count = Math.max(1, Math.min(14, catalogPdf.chunkCount));
+    const chunkSnaps = await Promise.all(
+      Array.from({ length: count }, (_, idx) =>
+        getDoc(doc(db, 'catalog_pdf', 'current', 'chunks', `chunk_${idx}`))
+      )
+    );
+
+    const parts: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const snap = chunkSnaps[i];
+      if (!snap.exists()) {
+        throw new Error('O arquivo PDF está incompleto. Solicite um novo envio no painel.');
+      }
+      const chunkData = snap.data() as { data?: string };
+      if (!chunkData.data) {
+        throw new Error('Parte do arquivo PDF não pôde ser lida.');
+      }
+      parts.push(chunkData.data);
+    }
+
+    const blobUrl = base64ToPdfBlobUrl(parts.join(''));
+    if (cachedPdfBlob?.url) {
+      URL.revokeObjectURL(cachedPdfBlob.url);
+    }
+    setCachedPdfBlob({ key: cacheKey, url: blobUrl });
+    return { kind: 'blob', blobUrl };
+  }, [catalogPdf, cachedPdfBlob]);
+
+  const uploadCatalogPdf = useCallback(
+    async (file: File, title: string, onProgress?: (info: PdfProgressInfo) => void) => {
+      const prepared = await prepareCatalogPdfUpload(file, onProgress);
+      const safeTitle = (title.trim() || 'Catálogo Oficial em PDF').slice(0, 120);
+      const prevChunkCount = catalogPdf?.chunkCount ?? 0;
+      const metaRef = doc(db, 'catalog_pdf', 'current');
+
+      const finalMetaPayload: Omit<CatalogPdfMeta, 'updatedAt'> = {
+        enabled: true,
+        title: safeTitle,
+        fileName: prepared.fileName,
+        mode: 'upload',
+        pdfUrl: '',
+        chunkCount: prepared.chunks.length,
+        fileSizeBytes: prepared.fileSizeBytes,
+      };
+
+      try {
+        // Commit in small batches of 4 chunks (~2 MB per commit) to stay safely under Firestore's 10 MB batch payload limit
+        const batchSize = 4;
+        const totalBatches = Math.ceil(prepared.chunks.length / batchSize);
+
+        for (let b = 0; b < totalBatches; b += 1) {
+          const start = b * batchSize;
+          const end = Math.min(start + batchSize, prepared.chunks.length);
+          const isFirst = b === 0;
+          const isLast = b === totalBatches - 1;
+
+          onProgress?.({
+            stage: 'uploading',
+            percent: Math.min(96, Math.round(78 + ((b + 1) / totalBatches) * 18)),
+            message: `Salvando catálogo na nuvem (${b + 1}/${totalBatches})...`,
+          });
+
+          const batch = writeBatch(db);
+
+          if (isFirst) {
+            batch.set(metaRef, {
+              ...finalMetaPayload,
+              enabled: isLast,
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          for (let idx = start; idx < end; idx += 1) {
+            batch.set(doc(db, 'catalog_pdf', 'current', 'chunks', `chunk_${idx}`), {
+              index: idx,
+              data: prepared.chunks[idx],
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          if (isLast) {
+            if (!isFirst) {
+              batch.set(metaRef, {
+                ...finalMetaPayload,
+                enabled: true,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            for (let idx = prepared.chunks.length; idx < prevChunkCount; idx += 1) {
+              batch.delete(doc(db, 'catalog_pdf', 'current', 'chunks', `chunk_${idx}`));
+            }
+          }
+
+          await batch.commit();
+        }
+
+        onProgress?.({
+          stage: 'uploading',
+          percent: 100,
+          message: 'Catálogo publicado com sucesso!',
+        });
+
+        if (cachedPdfBlob?.url) {
+          URL.revokeObjectURL(cachedPdfBlob.url);
+          setCachedPdfBlob(null);
+        }
+        setCatalogPdf({ ...finalMetaPayload, updatedAt: new Date() });
+        showToast(
+          prepared.wasOptimized
+            ? `Catálogo PDF publicado! Otimizado de ${formatFileSize(
+                prepared.originalSizeBytes
+              )} para ${formatFileSize(prepared.fileSizeBytes)} para abertura rápida.`
+            : `Catálogo PDF "${prepared.fileName}" publicado na vitrine!`,
+          'success'
+        );
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'catalog_pdf/current');
+      }
+    },
+    [catalogPdf, cachedPdfBlob, showToast]
+  );
+
+  const saveCatalogPdfUrl = useCallback(
+    async (url: string, title: string) => {
+      const safeUrl = validateExternalPdfUrl(url);
+      const safeTitle = (title.trim() || 'Catálogo Oficial em PDF').slice(0, 120);
+      const prevChunkCount = catalogPdf?.chunkCount ?? 0;
+
+      const batch = writeBatch(db);
+      const metaPayload: Omit<CatalogPdfMeta, 'updatedAt'> = {
+        enabled: true,
+        title: safeTitle,
+        fileName: 'catalogo-externo.pdf',
+        mode: 'url',
+        pdfUrl: safeUrl,
+        chunkCount: 0,
+        fileSizeBytes: 0,
+      };
+
+      batch.set(doc(db, 'catalog_pdf', 'current'), {
+        ...metaPayload,
+        updatedAt: serverTimestamp(),
+      });
+
+      for (let idx = 0; idx < prevChunkCount; idx += 1) {
+        batch.delete(doc(db, 'catalog_pdf', 'current', 'chunks', `chunk_${idx}`));
+      }
+
+      try {
+        await batch.commit();
+        if (cachedPdfBlob?.url) {
+          URL.revokeObjectURL(cachedPdfBlob.url);
+          setCachedPdfBlob(null);
+        }
+        setCatalogPdf({ ...metaPayload, updatedAt: new Date() });
+        showToast('Link do catálogo em PDF publicado na vitrine!', 'success');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'catalog_pdf/current');
+      }
+    },
+    [catalogPdf, cachedPdfBlob, showToast]
+  );
+
+  const removeCatalogPdf = useCallback(async () => {
+    const prevChunkCount = catalogPdf?.chunkCount ?? 0;
+    const batch = writeBatch(db);
+    for (let idx = 0; idx < prevChunkCount; idx += 1) {
+      batch.delete(doc(db, 'catalog_pdf', 'current', 'chunks', `chunk_${idx}`));
+    }
+    batch.delete(doc(db, 'catalog_pdf', 'current'));
+
+    try {
+      await batch.commit();
+      if (cachedPdfBlob?.url) {
+        URL.revokeObjectURL(cachedPdfBlob.url);
+        setCachedPdfBlob(null);
+      }
+      setCatalogPdf(null);
+      setPdfModalOpen(false);
+      showToast('Catálogo em PDF removido da vitrine.', 'info');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, 'catalog_pdf/current');
+    }
+  }, [catalogPdf, cachedPdfBlob, showToast]);
+
   const deleteProduct = useCallback(
     async (productId: string) => {
       try {
@@ -1140,6 +1396,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     signOut,
     saveUserProfile,
     heroImageUrl,
+    catalogPdf,
+    pdfModalOpen,
+    openCatalogPdfModal,
+    closeCatalogPdfModal,
+    loadCatalogPdfData,
     products,
     productsFromDb,
     cart,
@@ -1168,6 +1429,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateProductPhoto,
     updateHeroImage,
     resetHeroImage,
+    uploadCatalogPdf,
+    saveCatalogPdfUrl,
+    removeCatalogPdf,
     deleteProduct,
     saveErpConfig,
     runErpSync,

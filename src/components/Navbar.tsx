@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, LogIn, Menu, X } from 'lucide-react';
+import { FileText, LayoutDashboard, LogIn, Menu, X } from 'lucide-react';
 import { BRAND_LOGO_URL } from '../data/catalogSeed';
 import { useStore } from '../context/StoreContext';
 import { ResilientImage } from './ResilientImage';
 
 export function Navbar() {
-  const { user, setView, setDashboardTab, setLoginModalOpen } = useStore();
+  const { user, catalogPdf, openCatalogPdfModal, setView, setDashboardTab, setLoginModalOpen } =
+    useStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -75,6 +76,16 @@ export function Navbar() {
           >
             Catálogo
           </a>
+          {catalogPdf?.enabled && (
+            <button
+              type="button"
+              onClick={openCatalogPdfModal}
+              className="inline-flex items-center gap-1.5 text-[#0074C7] hover:text-[#005BA1] transition-colors whitespace-nowrap shrink-0 py-1 cursor-pointer"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>Catálogo PDF</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleOpenPanel}
@@ -132,6 +143,19 @@ export function Navbar() {
           >
             Catálogo Atacado
           </a>
+          {catalogPdf?.enabled && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                openCatalogPdfModal();
+              }}
+              className="w-full text-left flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold text-[#0074C7] hover:bg-[#F2F8FD] cursor-pointer"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>Abrir Catálogo em PDF</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleOpenPanel}

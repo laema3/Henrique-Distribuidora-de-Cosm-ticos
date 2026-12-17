@@ -4,6 +4,7 @@ import {
   Building2,
   Camera,
   Database,
+  FileText,
   Instagram,
   Loader2,
   MapPin,
@@ -26,6 +27,8 @@ export function HeroSection() {
     user,
     isAdmin,
     heroImageUrl,
+    catalogPdf,
+    openCatalogPdfModal,
     updateHeroImage,
     resetHeroImage,
     setView,
@@ -122,6 +125,17 @@ export function HeroSection() {
                   <span>Explorar Vitrine e Catálogos</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </a>
+
+                {catalogPdf?.enabled && (
+                  <button
+                    type="button"
+                    onClick={openCatalogPdfModal}
+                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-[#0074C7] bg-[#E6F2FC] border border-[#B8D8F2] hover:bg-[#0074C7] hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[44px]"
+                  >
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span>Abrir Catálogo em PDF</span>
+                  </button>
+                )}
 
                 <button
                   type="button"

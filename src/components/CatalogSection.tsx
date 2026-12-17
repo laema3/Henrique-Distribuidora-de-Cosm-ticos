@@ -9,6 +9,7 @@ import {
   Droplets,
   Eye,
   FileDown,
+  FileText,
   Flower2,
   Grid2x2,
   Instagram,
@@ -47,6 +48,8 @@ type SortKey = 'featured' | 'name_asc' | 'brand_asc';
 export function CatalogSection() {
   const {
     products,
+    catalogPdf,
+    openCatalogPdfModal,
     user,
     isAdmin,
     setView,
@@ -200,6 +203,16 @@ export function CatalogSection() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {catalogPdf?.enabled && (
+              <button
+                type="button"
+                onClick={openCatalogPdfModal}
+                className="inline-flex items-center gap-2.5 px-5 py-3 bg-[#0074C7] hover:bg-[#005BA1] text-white rounded-lg text-sm font-semibold transition-colors shrink-0 cursor-pointer min-h-[44px]"
+              >
+                <FileText className="w-4 h-4 shrink-0" />
+                <span className="whitespace-nowrap">Abrir Catálogo em PDF</span>
+              </button>
+            )}
             {isAdmin && (
               <button
                 type="button"
@@ -207,10 +220,10 @@ export function CatalogSection() {
                   setDashboardTab('produtos');
                   setView('dashboard');
                 }}
-                className="inline-flex items-center gap-2 px-4 py-3 bg-[#0074C7] hover:bg-[#005BA1] text-white rounded-lg text-sm font-semibold transition-colors cursor-pointer min-h-[44px]"
+                className="inline-flex items-center gap-2 px-4 py-3 bg-[#0A3256] hover:bg-[#005BA1] text-white rounded-lg text-sm font-semibold transition-colors cursor-pointer min-h-[44px]"
               >
                 <Upload className="w-4 h-4 shrink-0" />
-                <span className="whitespace-nowrap">Gerenciar Fotos & Catálogo</span>
+                <span className="whitespace-nowrap">Gerenciar Fotos & PDF</span>
               </button>
             )}
             <button
@@ -221,7 +234,7 @@ export function CatalogSection() {
             >
               <FileDown className="w-4 h-4 shrink-0" />
               <span className="whitespace-nowrap">
-                Baixar Catálogo ({filteredProducts.length} itens)
+                Baixar Planilha ({filteredProducts.length} itens)
               </span>
             </button>
           </div>

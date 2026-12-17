@@ -6,6 +6,7 @@ import { HeroSection } from './components/HeroSection';
 import { CatalogSection } from './components/CatalogSection';
 import { CoverageSection } from './components/CoverageSection';
 import { ResellerLoginModal } from './components/ResellerLoginModal';
+import { PdfCatalogModal } from './components/PdfCatalogModal';
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { RealtimeReportsView } from './components/dashboard/RealtimeReportsView';
 import { OrdersView } from './components/dashboard/OrdersView';
@@ -79,6 +80,7 @@ function AppShell() {
       )}
 
       <ResellerLoginModal />
+      <PdfCatalogModal />
 
       {/* Toast Notification */}
       {toast && (

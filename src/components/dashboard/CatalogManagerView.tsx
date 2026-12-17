@@ -1,8 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
+  CheckCircle2,
   Edit3,
+  Eye,
+  FileText,
   ImagePlus,
+  Link2,
   Loader2,
   PackagePlus,
   Plus,
@@ -21,6 +25,7 @@ import { formatCurrency } from '../../data/minasGerais';
 import { useStore } from '../../context/StoreContext';
 import type { Product, ProductCategory } from '../../types';
 import { processCatalogImageUpload } from '../../utils/imageUpload';
+import { formatFileSize, type PdfProgressInfo } from '../../utils/pdfCatalog';
 import { ResilientImage } from '../ResilientImage';
 
 interface ProductFormState {
@@ -58,12 +63,17 @@ const EMPTY_PRODUCT: ProductFormState = {
 export function CatalogManagerView() {
   const {
     heroImageUrl,
+    catalogPdf,
+    openCatalogPdfModal,
     products,
     isAdmin,
     saveProduct,
     updateProductPhoto,
     updateHeroImage,
     resetHeroImage,
+    uploadCatalogPdf,
+    saveCatalogPdfUrl,
+    removeCatalogPdf,
     deleteProduct,
     showToast,
   } = useStore();
@@ -78,13 +88,29 @@ export function CatalogManagerView() {
   const [uploadingRowId, setUploadingRowId] = useState<string | null>(null);
   const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
   const [uploadingHeroBanner, setUploadingHeroBanner] = useState(false);
+  const [pdfMode, setPdfMode] = useState<'upload' | 'url'>('upload');
+  const [pdfTitle, setPdfTitle] = useState('Catálogo Oficial Henrique Distribuidora');
+  const [pdfUrlInput, setPdfUrlInput] = useState('');
+  const [savingPdf, setSavingPdf] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState<PdfProgressInfo | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const modalFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickFileInputRef = useRef<HTMLInputElement | null>(null);
   const heroFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickTargetProductRef = useRef<Product | null>(null);
+
+  useEffect(() => {
+    if (catalogPdf) {
+      setPdfTitle(catalogPdf.title || 'Catálogo Oficial Henrique Distribuidora');
+      setPdfMode(catalogPdf.mode);
+      if (catalogPdf.mode === 'url') {
+        setPdfUrlInput(catalogPdf.pdfUrl);
+      }
+    }
+  }, [catalogPdf]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -220,6 +246,51 @@ export function CatalogManagerView() {
     }
   };
 
+  const handlePdfFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setSavingPdf(true);
+    setPdfProgress({
+      stage: 'reading',
+      percent: 2,
+      message: 'Iniciando leitura do arquivo PDF...',
+    });
+    try {
+      await uploadCatalogPdf(file, pdfTitle, (info) => setPdfProgress(info));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Não foi possível enviar o arquivo PDF.';
+      showToast(msg, 'error');
+    } finally {
+      setSavingPdf(false);
+      setPdfProgress(null);
+    }
+  };
+
+  const handleSavePdfLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPdf(true);
+    try {
+      await saveCatalogPdfUrl(pdfUrlInput, pdfTitle);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Não foi possível salvar o link do PDF.';
+      showToast(msg, 'error');
+    } finally {
+      setSavingPdf(false);
+    }
+  };
+
+  const handleRemovePdf = async () => {
+    setSavingPdf(true);
+    try {
+      await removeCatalogPdf();
+      setPdfUrlInput('');
+    } finally {
+      setSavingPdf(false);
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -303,6 +374,196 @@ export function CatalogManagerView() {
                 <span>Restaurar</span>
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      <input
+        ref={pdfFileInputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        onChange={handlePdfFileUpload}
+        className="hidden"
+        aria-label="Selecionar arquivo PDF do catálogo oficial"
+      />
+
+      {isAdmin && (
+        <div className="bg-white border border-[#D6E8F8] rounded-xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-[#E6F2FC] text-[#0074C7] flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-[#0074C7]">
+                  Catálogo Oficial em PDF (exibido na vitrine para os clientes)
+                </p>
+                <h3 className="text-sm font-bold text-[#0A3256]">
+                  Envie o arquivo PDF ou cole o link do catálogo completo
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Ao publicar, o botão <strong>Abrir Catálogo em PDF</strong> aparece no topo e no
+                  catálogo da vitrine para leitura imediata.
+                </p>
+              </div>
+            </div>
+
+            {catalogPdf?.enabled && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={openCatalogPdfModal}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0074C7] bg-[#F2F8FD] border border-[#B8D8F2] hover:bg-[#0074C7] hover:text-white rounded-lg transition-colors cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 shrink-0" />
+                  <span>Visualizar PDF</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={savingPdf}
+                  onClick={handleRemovePdf}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-600 bg-red-50/70 border border-red-200 hover:bg-red-600 hover:text-white rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Remover</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {catalogPdf?.enabled && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+              <span className="inline-flex items-center gap-2 font-medium min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="truncate">
+                  Publicado: <strong>{catalogPdf.title}</strong> (
+                  {catalogPdf.mode === 'upload'
+                    ? `${catalogPdf.fileName}${
+                        catalogPdf.fileSizeBytes
+                          ? ` · ${formatFileSize(catalogPdf.fileSizeBytes)}`
+                          : ''
+                      }`
+                    : catalogPdf.pdfUrl}
+                  )
+                </span>
+              </span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-1">
+            <div className="lg:col-span-5">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Título do Catálogo PDF
+              </label>
+              <input
+                type="text"
+                value={pdfTitle}
+                onChange={(e) => setPdfTitle(e.target.value)}
+                maxLength={120}
+                placeholder="Ex: Catálogo Atacado Henrique Distribuidora 2026"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0A3256] focus:border-[#0074C7] focus:outline-none min-h-[40px]"
+              />
+            </div>
+
+            <div className="lg:col-span-7 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPdfMode('upload')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    pdfMode === 'upload'
+                      ? 'bg-[#0074C7] text-white'
+                      : 'bg-[#F2F8FD] text-[#0A3256] border border-[#D6E8F8]'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload de PDF (até 60 MB)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPdfMode('url')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    pdfMode === 'url'
+                      ? 'bg-[#0074C7] text-white'
+                      : 'bg-[#F2F8FD] text-[#0A3256] border border-[#D6E8F8]'
+                  }`}
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>Link do PDF (Google Drive / URL)</span>
+                </button>
+              </div>
+
+              {pdfMode === 'upload' ? (
+                <div className="space-y-3 p-3 rounded-lg bg-[#F7FBFF] border border-dashed border-[#B8D8F2]">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={savingPdf}
+                      onClick={() => pdfFileInputRef.current?.click()}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#0074C7] hover:bg-[#005BA1] rounded-lg transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+                    >
+                      {savingPdf ? (
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      ) : (
+                        <Upload className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>
+                        {savingPdf
+                          ? 'Processando PDF...'
+                          : catalogPdf?.mode === 'upload'
+                          ? 'Trocar Arquivo PDF'
+                          : 'Selecionar Arquivo PDF'}
+                      </span>
+                    </button>
+                    <p className="text-xs text-slate-600">
+                      Envie arquivos <strong>.pdf</strong> de até <strong>60 MB</strong>. Arquivos
+                      grandes (ex: 28 MB) são otimizados automaticamente para abrir rápido no celular
+                      e computador.
+                    </p>
+                  </div>
+
+                  {savingPdf && pdfProgress && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-[#0A3256]">{pdfProgress.message}</span>
+                        <span className="font-mono font-semibold text-[#0074C7] tabular-nums">
+                          {pdfProgress.percent}%
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-[#D6E8F8] rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#0074C7] transition-all duration-200 rounded-full"
+                          style={{ width: `${pdfProgress.percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <form onSubmit={handleSavePdfLink} className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    required
+                    value={pdfUrlInput}
+                    onChange={(e) => setPdfUrlInput(e.target.value)}
+                    placeholder="https://drive.google.com/file/d/... ou link direto do .pdf"
+                    className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0A3256] focus:border-[#0074C7] focus:outline-none min-h-[40px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingPdf}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#0074C7] hover:bg-[#005BA1] rounded-lg transition-colors cursor-pointer disabled:opacity-60 shrink-0 min-h-[40px]"
+                  >
+                    {savingPdf ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    ) : (
+                      <Link2 className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{savingPdf ? 'Salvando...' : 'Publicar Link'}</span>
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       )}

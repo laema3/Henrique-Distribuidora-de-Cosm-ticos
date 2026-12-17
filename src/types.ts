@@ -190,3 +190,14 @@ export interface FreightQuote {
   freeFreightThreshold: number;
   remainingForFreeFreight: number;
 }
+
+export interface CatalogPdfMeta {
+  enabled: boolean;
+  title: string;
+  fileName: string;
+  mode: 'upload' | 'url';
+  pdfUrl: string;
+  chunkCount: number;
+  fileSizeBytes: number;
+  updatedAt?: Timestamp | Date;
+}

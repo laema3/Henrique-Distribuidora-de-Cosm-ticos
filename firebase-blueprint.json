@@ -173,6 +173,33 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["heroImageUrl", "updatedAt"]
+    },
+    "CatalogPdfMeta": {
+      "title": "CatalogPdfMeta",
+      "description": "Metadados do catálogo oficial em PDF disponibilizado na vitrine da Henrique Distribuidora.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "title": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["upload", "url"] },
+        "pdfUrl": { "type": "string", "maxLength": 500 },
+        "chunkCount": { "type": "number" },
+        "fileSizeBytes": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "title", "fileName", "mode", "pdfUrl", "chunkCount", "fileSizeBytes", "updatedAt"]
+    },
+    "CatalogPdfChunk": {
+      "title": "CatalogPdfChunk",
+      "description": "Fragmento base64 do arquivo PDF do catálogo oficial.",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "data": { "type": "string", "maxLength": 550000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["index", "data", "updatedAt"]
     }
   },
   "firestore": {
@@ -215,6 +242,14 @@
     "/site_settings/{settingId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },
       "description": "Configurações visuais públicas da vitrine (ex: foto de capa do topo)."
+    },
+    "/catalog_pdf/{docId}": {
+      "schema": { "$ref": "#/entities/CatalogPdfMeta" },
+      "description": "Metadados do catálogo oficial em PDF publicado na vitrine."
+    },
+    "/catalog_pdf/{docId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/CatalogPdfChunk" },
+      "description": "Partes base64 do PDF do catálogo oficial carregadas sob demanda ao abrir."
     }
   }
 }

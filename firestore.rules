@@ -435,5 +435,76 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heroImageUrl', 'catalogCustomized', 'updatedAt']);
       allow delete: if isValidId(settingId) && settingId == 'vitrine' && isAdmin();
     }
+
+    // Public Official PDF Catalog Metadata & On-Demand Base64 Chunks (Admin Write Only)
+    match /catalog_pdf/{docId} {
+      function isValidCatalogPdf(d) {
+        return d.keys().hasAll([
+            'enabled', 'title', 'fileName', 'mode', 'pdfUrl', 'chunkCount', 'fileSizeBytes', 'updatedAt'
+          ])
+          && d.keys().hasOnly([
+            'enabled', 'title', 'fileName', 'mode', 'pdfUrl', 'chunkCount', 'fileSizeBytes', 'updatedAt'
+          ])
+          && d.enabled is bool
+          && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+          && d.fileName is string && d.fileName.size() >= 1 && d.fileName.size() <= 160
+          && d.mode in ['upload', 'url']
+          && d.pdfUrl is string && d.pdfUrl.size() <= 500
+          && (
+            (d.mode == 'upload' && d.pdfUrl == '') ||
+            (d.mode == 'url' && d.pdfUrl.size() >= 12 && d.pdfUrl[0:8] == 'https://')
+          )
+          && d.chunkCount is number && d.chunkCount >= 0 && d.chunkCount <= 14
+          && d.fileSizeBytes is number && d.fileSizeBytes >= 0 && d.fileSizeBytes <= 5600000
+          && d.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(docId) && docId == 'current';
+      allow create: if isValidId(docId)
+        && docId == 'current'
+        && isAdmin()
+        && isValidCatalogPdf(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isValidId(docId)
+        && docId == 'current'
+        && isAdmin()
+        && isValidCatalogPdf(request.resource.data)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'enabled', 'title', 'fileName', 'mode', 'pdfUrl', 'chunkCount', 'fileSizeBytes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && docId == 'current' && isAdmin();
+
+      match /chunks/{chunkId} {
+        function isValidPdfChunk(d) {
+          return d.keys().hasAll(['index', 'data', 'updatedAt'])
+            && d.keys().hasOnly(['index', 'data', 'updatedAt'])
+            && d.index is number && d.index >= 0 && d.index <= 13
+            && d.data is string && d.data.size() >= 1 && d.data.size() <= 550000
+            && d.updatedAt is timestamp;
+        }
+
+        allow get: if isValidId(docId)
+          && docId == 'current'
+          && isValidId(chunkId)
+          && exists(/databases/$(database)/documents/catalog_pdf/$(docId));
+        allow create: if isValidId(docId)
+          && docId == 'current'
+          && isValidId(chunkId)
+          && isAdmin()
+          && isValidPdfChunk(request.resource.data)
+          && existsAfter(/databases/$(database)/documents/catalog_pdf/$(docId))
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isValidId(docId)
+          && docId == 'current'
+          && isValidId(chunkId)
+          && isAdmin()
+          && isValidPdfChunk(request.resource.data)
+          && existsAfter(/databases/$(database)/documents/catalog_pdf/$(docId))
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['index', 'data', 'updatedAt']);
+        allow delete: if isValidId(docId) && docId == 'current' && isValidId(chunkId) && isAdmin();
+      }
+    }
   }
 }
