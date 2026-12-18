@@ -955,7 +955,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return { kind: 'blob', blobUrl: cachedPdfBlob.url };
     }
 
-    const count = Math.max(1, Math.min(14, catalogPdf.chunkCount));
+    const count = Math.max(1, Math.min(40, catalogPdf.chunkCount));
     const chunkSnaps = await Promise.all(
       Array.from({ length: count }, (_, idx) =>
         getDoc(doc(db, 'catalog_pdf', 'current', 'chunks', `chunk_${idx}`))
@@ -1001,8 +1001,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
 
       try {
-        // Commit in small batches of 4 chunks (~2 MB per commit) to stay safely under Firestore's 10 MB batch payload limit
-        const batchSize = 4;
+        // Commit in lightweight batches of 2 chunks (~1 MB per commit) for maximum reliability
+        const batchSize = 2;
         const totalBatches = Math.ceil(prepared.chunks.length / batchSize);
 
         for (let b = 0; b < totalBatches; b += 1) {

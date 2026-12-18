@@ -1,7 +1,7 @@
 export const MAX_RAW_PDF_INPUT_BYTES = 60 * 1024 * 1024; // Accept PDFs up to 60 MB
-export const MAX_STORED_PDF_BYTES = 5_400_000; // ~5.4 MB final stored PDF (~7.2 MB base64 across <= 14 chunks)
+export const MAX_STORED_PDF_BYTES = 15_000_000; // ~15 MB final stored PDF (~20 MB base64 across <= 40 chunks)
 export const PDF_BASE64_CHUNK_SIZE = 520_000;
-export const MAX_PDF_CHUNKS = 14;
+export const MAX_PDF_CHUNKS = 40;
 
 export interface PdfProgressInfo {
   stage: 'reading' | 'optimizing' | 'uploading';
@@ -82,13 +82,13 @@ async function optimizeLargePdfForWeb(
     message: `Preparando otimização de ${formatFileSize(file.size)} para web...`,
   });
 
-  const [pdfjsLib, workerModule, pdfLib] = await Promise.all([
+  const [pdfjsLib, pdfLib] = await Promise.all([
     import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
     import('pdf-lib'),
   ]);
 
-  pdfjsLib.GlobalWorkerOptions.workerSrc = workerModule.default;
+  // Serve worker from public/ so dev & production builds resolve cleanly on same origin
+  pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
   const rawBuffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(rawBuffer) });
@@ -99,21 +99,21 @@ async function optimizeLargePdfForWeb(
     throw new Error('O arquivo PDF não possui páginas legíveis.');
   }
 
-  // Target ~4.3 MB total across all pages so the optimized catalog loads quickly and stays within limits
-  const targetTotalBytes = 4_350_000;
-  const perPageBudget = Math.max(22_000, Math.min(260_000, Math.floor(targetTotalBytes / numPages)));
+  // Target ~8.5 MB total so even 100+ page catalogs stay sharp and comfortably under the 15 MB cap
+  const targetTotalBytes = 8_500_000;
+  const perPageBudget = Math.max(28_000, Math.min(360_000, Math.floor(targetTotalBytes / numPages)));
 
-  let maxEdgePx = 1280;
-  let initialQuality = 0.78;
-  if (numPages > 75) {
-    maxEdgePx = 760;
-    initialQuality = 0.54;
-  } else if (numPages > 45) {
-    maxEdgePx = 920;
-    initialQuality = 0.62;
-  } else if (numPages > 24) {
-    maxEdgePx = 1100;
-    initialQuality = 0.7;
+  let maxEdgePx = 1360;
+  let initialQuality = 0.8;
+  if (numPages > 120) {
+    maxEdgePx = 840;
+    initialQuality = 0.56;
+  } else if (numPages > 70) {
+    maxEdgePx = 1020;
+    initialQuality = 0.65;
+  } else if (numPages > 35) {
+    maxEdgePx = 1180;
+    initialQuality = 0.72;
   }
 
   const outPdf = await pdfLib.PDFDocument.create();
@@ -152,8 +152,7 @@ async function optimizeLargePdfForWeb(
 
     let jpegBytes = await canvasToJpegBytes(canvas, initialQuality);
 
-    // Step down quality cleanly if this individual page is still too heavy for the total budget
-    const qualitySteps = [initialQuality - 0.14, initialQuality - 0.26, 0.36];
+    const qualitySteps = [initialQuality - 0.14, initialQuality - 0.28, 0.36];
     for (const q of qualitySteps) {
       if (jpegBytes.byteLength <= perPageBudget * 1.25) break;
       const safeQ = Math.max(0.32, Math.min(0.85, q));
@@ -169,7 +168,6 @@ async function optimizeLargePdfForWeb(
       height: baseViewport.height,
     });
 
-    // Free memory between pages so 28+ MB PDFs never spike browser RAM
     canvas.width = 0;
     canvas.height = 0;
     page.cleanup();
@@ -217,7 +215,7 @@ export async function prepareCatalogPdfUpload(
     onProgress?.({
       stage: 'reading',
       percent: 30,
-      message: 'Lendo arquivo PDF...',
+      message: `Preparando arquivo PDF (${formatFileSize(file.size)})...`,
     });
     base64 = await readFileAsBase64(file);
   } else {
@@ -228,7 +226,7 @@ export async function prepareCatalogPdfUpload(
 
     if (finalSizeBytes > MAX_STORED_PDF_BYTES) {
       throw new Error(
-        `Mesmo após otimização (${formatFileSize(finalSizeBytes)}, ${pageCount} páginas), o catálogo ficou acima de 5,4 MB. Publique-o no Google Drive e cole o link na aba "Link do PDF".`
+        `Mesmo após otimização (${formatFileSize(finalSizeBytes)}, ${pageCount} páginas), o catálogo ficou acima de 15 MB. Publique-o no Google Drive e cole o link na aba "Link do PDF".`
       );
     }
 
@@ -293,9 +291,15 @@ export function resolvePdfEmbedUrl(rawUrl: string): string {
 }
 
 export function validateExternalPdfUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
+  let trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error('Cole o link do seu catálogo em PDF (ex: link compartilhável do Google Drive).');
+  }
+  if (!/^https?:\/\//i.test(trimmed)) {
+    trimmed = `https://${trimmed}`;
+  }
   if (!trimmed.startsWith('https://')) {
-    throw new Error('Informe um link seguro começando com https:// (ex: Google Drive ou site).');
+    throw new Error('Use um link seguro começando com https:// (ex: Google Drive ou site).');
   }
   if (trimmed.length > 500) {
     throw new Error('O link informado é muito longo (máximo de 500 caracteres).');

@@ -454,8 +454,8 @@ service cloud.firestore {
             (d.mode == 'upload' && d.pdfUrl == '') ||
             (d.mode == 'url' && d.pdfUrl.size() >= 12 && d.pdfUrl[0:8] == 'https://')
           )
-          && d.chunkCount is number && d.chunkCount >= 0 && d.chunkCount <= 14
-          && d.fileSizeBytes is number && d.fileSizeBytes >= 0 && d.fileSizeBytes <= 5600000
+          && d.chunkCount is number && d.chunkCount >= 0 && d.chunkCount <= 40
+          && d.fileSizeBytes is number && d.fileSizeBytes >= 0 && d.fileSizeBytes <= 15500000
           && d.updatedAt is timestamp;
       }
 
@@ -479,7 +479,7 @@ service cloud.firestore {
         function isValidPdfChunk(d) {
           return d.keys().hasAll(['index', 'data', 'updatedAt'])
             && d.keys().hasOnly(['index', 'data', 'updatedAt'])
-            && d.index is number && d.index >= 0 && d.index <= 13
+            && d.index is number && d.index >= 0 && d.index <= 39
             && d.data is string && d.data.size() >= 1 && d.data.size() <= 550000
             && d.updatedAt is timestamp;
         }

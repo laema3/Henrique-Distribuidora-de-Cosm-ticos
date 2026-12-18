@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Camera,
   CheckCircle2,
   Edit3,
@@ -12,6 +13,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Store,
   Trash2,
   Upload,
   X,
@@ -65,6 +67,7 @@ export function CatalogManagerView() {
     heroImageUrl,
     catalogPdf,
     openCatalogPdfModal,
+    setView,
     products,
     isAdmin,
     saveProduct,
@@ -93,6 +96,7 @@ export function CatalogManagerView() {
   const [pdfUrlInput, setPdfUrlInput] = useState('');
   const [savingPdf, setSavingPdf] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<PdfProgressInfo | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -251,6 +255,7 @@ export function CatalogManagerView() {
     e.target.value = '';
     if (!file) return;
 
+    setPdfError(null);
     setSavingPdf(true);
     setPdfProgress({
       stage: 'reading',
@@ -261,6 +266,7 @@ export function CatalogManagerView() {
       await uploadCatalogPdf(file, pdfTitle, (info) => setPdfProgress(info));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Não foi possível enviar o arquivo PDF.';
+      setPdfError(msg);
       showToast(msg, 'error');
     } finally {
       setSavingPdf(false);
@@ -270,11 +276,13 @@ export function CatalogManagerView() {
 
   const handleSavePdfLink = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPdfError(null);
     setSavingPdf(true);
     try {
       await saveCatalogPdfUrl(pdfUrlInput, pdfTitle);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Não foi possível salvar o link do PDF.';
+      setPdfError(msg);
       showToast(msg, 'error');
     } finally {
       setSavingPdf(false);
@@ -282,6 +290,7 @@ export function CatalogManagerView() {
   };
 
   const handleRemovePdf = async () => {
+    setPdfError(null);
     setSavingPdf(true);
     try {
       await removeCatalogPdf();
@@ -420,6 +429,14 @@ export function CatalogManagerView() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setView('storefront')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0A3256] bg-white border border-[#C6E0F7] hover:border-[#0074C7] hover:text-[#0074C7] rounded-lg transition-colors cursor-pointer"
+                >
+                  <Store className="w-3.5 h-3.5 shrink-0" />
+                  <span>Ver na Vitrine</span>
+                </button>
+                <button
+                  type="button"
                   disabled={savingPdf}
                   onClick={handleRemovePdf}
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-600 bg-red-50/70 border border-red-200 hover:bg-red-600 hover:text-white rounded-lg transition-colors cursor-pointer disabled:opacity-60"
@@ -436,7 +453,7 @@ export function CatalogManagerView() {
               <span className="inline-flex items-center gap-2 font-medium min-w-0">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span className="truncate">
-                  Publicado: <strong>{catalogPdf.title}</strong> (
+                  Publicado na tela inicial: <strong>{catalogPdf.title}</strong> (
                   {catalogPdf.mode === 'upload'
                     ? `${catalogPdf.fileName}${
                         catalogPdf.fileSizeBytes
@@ -447,6 +464,33 @@ export function CatalogManagerView() {
                   )
                 </span>
               </span>
+            </div>
+          )}
+
+          {catalogPdf && !catalogPdf.enabled && !savingPdf && (
+            <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                Um envio anterior foi interrompido antes de concluir. Selecione o PDF novamente ou
+                cole o link do Google Drive para publicar na tela inicial.
+              </span>
+            </div>
+          )}
+
+          {pdfError && (
+            <div className="flex items-start justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{pdfError}</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar aviso de erro"
+                onClick={() => setPdfError(null)}
+                className="text-red-500 hover:text-red-700 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 

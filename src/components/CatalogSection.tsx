@@ -32,6 +32,7 @@ import {
 import { useStore } from '../context/StoreContext';
 import type { Product, ProductCategory } from '../types';
 import { processCatalogImageUpload } from '../utils/imageUpload';
+import { formatFileSize } from '../utils/pdfCatalog';
 import { ResilientImage } from './ResilientImage';
 
 const CATEGORY_ICONS: Record<ProductCategory, React.ComponentType<{ className?: string }>> = {
@@ -239,6 +240,79 @@ export function CatalogSection() {
             </button>
           </div>
         </div>
+
+        {/* Dedicated Official PDF Catalog Showcase Card on Home Page */}
+        {catalogPdf?.enabled ? (
+          <div className="mt-8 rounded-2xl bg-gradient-to-r from-[#0A3256] via-[#005BA1] to-[#0074C7] p-6 sm:p-7 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="flex items-start gap-4 min-w-0">
+              <div className="w-14 h-14 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                <FileText className="w-7 h-7 text-white" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-sky-200">
+                  Catálogo Completo em PDF · Henrique Distribuidora
+                </p>
+                <h3 className="font-display text-xl sm:text-2xl font-bold text-white leading-snug">
+                  {catalogPdf.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-sky-100/90">
+                  {catalogPdf.mode === 'upload'
+                    ? `Arquivo pronto para visualização imediata (${catalogPdf.fileName}${
+                        catalogPdf.fileSizeBytes
+                          ? ` · ${formatFileSize(catalogPdf.fileSizeBytes)}`
+                          : ''
+                      }).`
+                    : 'Clique ao lado para folhear o catálogo oficial completo diretamente na tela.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={openCatalogPdfModal}
+                className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-white text-[#0A3256] hover:bg-[#E6F2FC] rounded-xl text-sm font-bold shadow-sm transition-colors cursor-pointer min-h-[48px] whitespace-nowrap"
+              >
+                <Eye className="w-4 h-4 text-[#0074C7] shrink-0" />
+                <span>Abrir Catálogo em PDF</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          isAdmin && (
+            <div className="mt-8 rounded-2xl bg-[#F2F8FD] border-2 border-dashed border-[#9CC9EE] p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-xl bg-[#0074C7]/10 text-[#0074C7] flex items-center justify-center shrink-0">
+                  <FileText className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-[#0074C7]">
+                    Espaço do Catálogo Oficial em PDF (visível somente para você enquanto vazio)
+                  </p>
+                  <h3 className="font-display text-base sm:text-lg font-bold text-[#0A3256]">
+                    Nenhum catálogo em PDF publicado ainda
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    Envie seu arquivo PDF (até 60 MB com otimização automática) ou cole o link do
+                    Google Drive no painel para exibir o banner de abertura aqui na tela inicial.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDashboardTab('produtos');
+                  setView('dashboard');
+                }}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0074C7] hover:bg-[#005BA1] text-white rounded-xl text-sm font-semibold transition-colors shrink-0 cursor-pointer min-h-[44px] whitespace-nowrap"
+              >
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>Enviar Catálogo em PDF</span>
+              </button>
+            </div>
+          )
+        )}
 
         {/* Category Filter Tabs */}
         <div className="mt-6 flex flex-wrap items-center gap-2">
